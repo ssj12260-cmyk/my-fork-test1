@@ -328,17 +328,21 @@ function clearLines() {
 }
 
 // ============================================================
-//  TODO 7: draw()
+//  ■ 7. draw() — 화면 그리기
 //  ─────────────────────────────────────────────────────────
-//  매 프레임 화면을 다시 그립니다.
-//
-//  순서:
-//    ① 배경 지우기 (ctx.fillStyle = '#0f172a' 후 fillRect 전체)
-//    ② board 를 순회하며 null 이 아닌 칸을 drawBlock 으로 그리기
-//    ③ currentPiece 가 있으면 shape 을 순회하며 그리기
-//
-//  이미 배경 지우기(①)는 아래에 작성되어 있습니다.
+//  ① 배경과 격자 → ② 보드에 쌓인 블록 → ③ 현재 블록 순서로
+//  매 프레임 화면 전체를 다시 그린다.
 // ============================================================
+
+// shape 에서 값이 1인 칸을 보드 좌표 (x, y) 를 기준으로 그린다
+function drawShape(shape, x, y, color) {
+  for (let row = 0; row < shape.length; row++) {
+    for (let col = 0; col < shape[row].length; col++) {
+      if (shape[row][col]) drawBlock(x + col, y + row, color);
+    }
+  }
+}
+
 function draw() {
   // ① 배경 지우기 — 완성
   ctx.fillStyle = '#0f172a';
@@ -360,29 +364,38 @@ function draw() {
     ctx.stroke();
   }
 
-  // TODO ②: board 고정 블록 그리기
-  //   for (let r = 0; r < ROWS; r++) {
-  //     for (let c = 0; c < COLS; c++) {
-  //       if (board[r][c]) drawBlock(c, r, board[r][c]);
-  //     }
-  //   }
+  // ② 보드에 고정된 블록 그리기
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (board[r][c]) drawBlock(c, r, board[r][c]);
+    }
+  }
 
-  // TODO ③: currentPiece 그리기
-  //   currentPiece.shape 의 값이 1인 칸을
-  //   drawBlock(currentPiece.x + col, currentPiece.y + row, currentPiece.color) 로 그리기
+  // ③ 현재 떨어지는 블록 그리기
+  if (currentPiece) {
+    drawShape(currentPiece.shape, currentPiece.x, currentPiece.y, currentPiece.color);
+  }
+}
+
+// 블록을 보드에 고정하고 → 가득 찬 줄을 지우고 → 새 블록을 꺼낸다.
+// 키보드(↓)와 자동 하강(gameLoop) 양쪽에서 같은 순서로 쓰므로 함수로 묶었다.
+function lockPiece() {
+  placePiece();
+  clearLines();
+  createPiece();
+  // 새 블록이 나오자마자 겹치면 더 쌓을 자리가 없으므로 게임 오버
+  if (isCollision(currentPiece, 0, 0)) {
+    gameOver = true;
+    showGameOver();
+  }
 }
 
 // ============================================================
-//  TODO 8: 키보드 입력 처리
+//  ■ 8. 키보드 입력 처리
 //  ─────────────────────────────────────────────────────────
-//  ArrowLeft  : 충돌 없으면 currentPiece.x -= 1
-//  ArrowRight : 충돌 없으면 currentPiece.x += 1
-//  ArrowDown  : 충돌 없으면 currentPiece.y += 1
-//               충돌이면  → placePiece() → clearLines() → createPiece()
-//                         → 새 블록도 충돌이면 gameOver = true
-//  ArrowUp    : rotate(currentPiece.shape) 후
-//               충돌 없으면 currentPiece.shape = 회전된 shape
-//               충돌이면 취소 (기존 shape 유지)
+//  ← →  : 옮길 자리가 비어 있을 때만 좌우로 한 칸 이동
+//  ↓    : 한 칸 내리고, 더 내려갈 수 없으면 그 자리에 고정
+//  ↑    : 회전한 모양이 아무것과도 겹치지 않을 때만 회전
 // ============================================================
 document.addEventListener('keydown', (e) => {
   if (gameOver) return;
@@ -390,50 +403,52 @@ document.addEventListener('keydown', (e) => {
 
   switch (e.key) {
     case 'ArrowLeft':
-      // TODO: 왼쪽 이동
+      if (!isCollision(currentPiece, -1, 0)) currentPiece.x -= 1;
       break;
 
     case 'ArrowRight':
-      // TODO: 오른쪽 이동
+      if (!isCollision(currentPiece, 1, 0)) currentPiece.x += 1;
       break;
 
     case 'ArrowDown':
-      // TODO: 빠른 하강
+      if (!isCollision(currentPiece, 0, 1)) currentPiece.y += 1;
+      else lockPiece();
       break;
 
-    case 'ArrowUp':
-      // TODO: 블록 회전
+    case 'ArrowUp': {
+      const rotated = rotate(currentPiece.shape);
+      // 회전한 모양을 같은 자리에 놓아 보고, 겹치면 회전을 취소한다
+      if (!isCollision({ ...currentPiece, shape: rotated }, 0, 0)) {
+        currentPiece.shape = rotated;
+      }
       break;
+    }
+
+    default:
+      return;  // 게임 조작 키가 아니면 아무것도 하지 않음
   }
 
+  e.preventDefault();  // 방향키로 페이지가 스크롤되지 않게 막는다
   draw();  // 이동 후 바로 화면 갱신
 });
 
 // ============================================================
-//  TODO 9: gameLoop(timestamp)
+//  ■ 9. gameLoop(timestamp) — 자동 하강 루프
 //  ─────────────────────────────────────────────────────────
-//  requestAnimationFrame 으로 반복 호출되는 게임 루프입니다.
-//
-//  동작:
-//    1. gameOver 이면 리턴
-//    2. deltaTime = timestamp - lastTime
-//    3. deltaTime > dropInterval 이면:
-//       a. 충돌 없으면 currentPiece.y += 1
-//       b. 충돌이면:
-//          - placePiece()
-//          - clearLines()
-//          - createPiece()
-//          - 새 블록도 충돌이면 gameOver = true, 오버레이 표시
-//       c. lastTime = timestamp
-//    4. draw()
-//    5. requestAnimationFrame(gameLoop)
+//  requestAnimationFrame 으로 매 프레임 호출된다.
+//  마지막 하강 후 dropInterval 이 지나면 블록을 한 칸 내리고,
+//  더 내려갈 수 없으면 고정한 뒤 다음 블록을 꺼낸다.
 // ============================================================
 function gameLoop(timestamp) {
   if (gameOver) return;
 
-  // TODO: 여기에 구현하세요
+  if (timestamp - lastTime > dropInterval) {
+    if (!isCollision(currentPiece, 0, 1)) currentPiece.y += 1;
+    else lockPiece();
+    lastTime = timestamp;
+  }
 
-  draw();  // 일단 매 프레임 draw 는 실행되도록 유지
+  draw();
   requestAnimationFrame(gameLoop);
 }
 
@@ -467,8 +482,7 @@ function startGame() {
 
 document.getElementById('restartBtn').addEventListener('click', startGame);
 
-// 게임 오버 시 오버레이 표시는 gameLoop 안에서 처리
-// 아래 함수를 호출해서 오버레이를 표시하세요:
+// 게임 오버 오버레이 표시 (lockPiece 에서 호출)
 function showGameOver() {
   document.getElementById('overlay').classList.add('show');
 }
