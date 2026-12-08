@@ -60,6 +60,19 @@
       color: #e2e8f0;
     }
 
+    /* 점수 아래 최고 점수 (작게) */
+    .panel-box .best {
+      margin-top: 4px;
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    /* 다음 블록 미리보기 */
+    #nextCanvas {
+      display: block;
+      margin: 0 auto;
+    }
+
     /* 게임 오버 오버레이 */
     #overlay {
       display: none;
@@ -116,8 +129,13 @@
   <!-- 사이드 패널 -->
   <div class="side-panel">
     <div class="panel-box">
+      <h3>다음 블록</h3>
+      <canvas id="nextCanvas" width="120" height="80"></canvas>
+    </div>
+    <div class="panel-box">
       <h3>점수</h3>
       <div class="value" id="scoreDisplay">0</div>
+      <div class="best">최고 <span id="bestDisplay">0</span></div>
     </div>
     <div class="panel-box">
       <h3>레벨</h3>
@@ -132,6 +150,7 @@
       ← → 이동<br>
       ↑ 회전<br>
       ↓ 빠르게<br>
+      Space 바로 놓기<br>
     </div>
   </div>
 
@@ -184,11 +203,18 @@ const PIECE_TYPES = Object.keys(SHAPES);  // ['I','O','T','S','Z','L','J']
 const canvas = document.getElementById('gameCanvas');
 const ctx    = canvas.getContext('2d');
 
+// 다음 블록 미리보기용 작은 캔버스
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx    = nextCanvas.getContext('2d');
+const NEXT_BLOCK_SIZE = 24;     // 미리보기 한 칸의 픽셀 크기
+
 // ============================================================
 //  ■ 게임 상태 변수
 // ============================================================
 let board        = [];          // 2D 배열: null = 빈칸, 색상 문자열 = 블록
 let currentPiece = null;        // 현재 떨어지는 블록 { shape, color, x, y }
+let nextPiece    = null;        // 다음에 나올 블록 (미리보기에 표시)
+let bestScore    = Number(localStorage.getItem('tetrisBestScore')) || 0;  // 브라우저에 저장된 최고 점수
 let score        = 0;
 let level        = 1;
 let linesCleared = 0;
@@ -230,18 +256,26 @@ function initBoard() {
 // ============================================================
 //  ■ 2. createPiece() — 새 블록 생성
 //  ─────────────────────────────────────────────────────────
-//  7종류 중 하나를 랜덤으로 골라 보드 맨 위 가운데에 놓고
-//  currentPiece 에 할당한다.
+//  미리보기에 있던 nextPiece 를 currentPiece 로 꺼내 쓰고,
+//  nextPiece 자리에는 새 랜덤 블록을 채운다.
 // ============================================================
-function createPiece() {
+
+// 7종류 중 하나를 랜덤으로 골라 보드 맨 위 가운데에 놓인 블록을 만든다
+function randomPiece() {
   const type  = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
   const shape = SHAPES[type];
-  currentPiece = {
+  return {
     shape: shape,
     color: COLORS[type],
     x: Math.floor((COLS - shape[0].length) / 2),  // 블록 폭을 빼고 반으로 나눈 가로 중앙
     y: 0,                                          // 보드 맨 위에서 시작
   };
+}
+
+function createPiece() {
+  currentPiece = nextPiece || randomPiece();  // 첫 블록은 미리보기가 비어 있으므로 새로 뽑는다
+  nextPiece    = randomPiece();
+  drawNext();
 }
 
 // ============================================================
@@ -330,8 +364,8 @@ function clearLines() {
 // ============================================================
 //  ■ 7. draw() — 화면 그리기
 //  ─────────────────────────────────────────────────────────
-//  ① 배경과 격자 → ② 보드에 쌓인 블록 → ③ 현재 블록 순서로
-//  매 프레임 화면 전체를 다시 그린다.
+//  ① 배경과 격자 → ② 보드에 쌓인 블록 → 고스트 블록 → ③ 현재 블록
+//  순서로 매 프레임 화면 전체를 다시 그린다.
 // ============================================================
 
 // shape 에서 값이 1인 칸을 보드 좌표 (x, y) 를 기준으로 그린다
@@ -371,10 +405,41 @@ function draw() {
     }
   }
 
+  if (!currentPiece) return;
+
+  // 고스트 블록: 지금 바로 떨어뜨리면 놓일 자리를 옅게 표시
+  drawShape(currentPiece.shape, currentPiece.x, currentPiece.y + dropDistance(),
+            'rgba(255, 255, 255, 0.12)');
+
   // ③ 현재 떨어지는 블록 그리기
-  if (currentPiece) {
-    drawShape(currentPiece.shape, currentPiece.x, currentPiece.y, currentPiece.color);
+  drawShape(currentPiece.shape, currentPiece.x, currentPiece.y, currentPiece.color);
+}
+
+// 다음 블록 미리보기: 작은 캔버스 한가운데에 nextPiece 를 그린다
+function drawNext() {
+  nextCtx.fillStyle = '#0f172a';
+  nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+
+  const shape   = nextPiece.shape;
+  const offsetX = (nextCanvas.width  - shape[0].length * NEXT_BLOCK_SIZE) / 2;
+  const offsetY = (nextCanvas.height - shape.length    * NEXT_BLOCK_SIZE) / 2;
+  nextCtx.fillStyle = nextPiece.color;
+  for (let row = 0; row < shape.length; row++) {
+    for (let col = 0; col < shape[row].length; col++) {
+      if (shape[row][col]) {
+        nextCtx.fillRect(offsetX + col * NEXT_BLOCK_SIZE, offsetY + row * NEXT_BLOCK_SIZE,
+                         NEXT_BLOCK_SIZE - 1, NEXT_BLOCK_SIZE - 1);
+      }
+    }
   }
+}
+
+// 현재 블록이 바닥이나 다른 블록에 닿기 전까지 내려갈 수 있는 칸 수
+// (고스트 블록 위치와 하드 드롭에 함께 쓴다)
+function dropDistance() {
+  let distance = 0;
+  while (!isCollision(currentPiece, 0, distance + 1)) distance++;
+  return distance;
 }
 
 // 블록을 보드에 고정하고 → 가득 찬 줄을 지우고 → 새 블록을 꺼낸다.
@@ -396,6 +461,7 @@ function lockPiece() {
 //  ← →  : 옮길 자리가 비어 있을 때만 좌우로 한 칸 이동
 //  ↓    : 한 칸 내리고, 더 내려갈 수 없으면 그 자리에 고정
 //  ↑    : 회전한 모양이 아무것과도 겹치지 않을 때만 회전
+//  Space: 하드 드롭 — 놓일 자리까지 한 번에 떨어뜨리고 바로 고정
 // ============================================================
 document.addEventListener('keydown', (e) => {
   if (gameOver) return;
@@ -424,11 +490,16 @@ document.addEventListener('keydown', (e) => {
       break;
     }
 
+    case ' ':
+      currentPiece.y += dropDistance();
+      lockPiece();
+      break;
+
     default:
       return;  // 게임 조작 키가 아니면 아무것도 하지 않음
   }
 
-  e.preventDefault();  // 방향키로 페이지가 스크롤되지 않게 막는다
+  e.preventDefault();  // 방향키·Space로 페이지가 스크롤되지 않게 막는다
   draw();  // 이동 후 바로 화면 갱신
 });
 
@@ -453,12 +524,19 @@ function gameLoop(timestamp) {
 }
 
 // ============================================================
-//  ■ UI 업데이트 헬퍼 — 이미 완성되어 있습니다
+//  ■ UI 업데이트 헬퍼 — 점수·레벨·라인 수와 최고 점수 표시
 // ============================================================
 function updateUI() {
   document.getElementById('scoreDisplay').textContent = score;
   document.getElementById('levelDisplay').textContent = level;
   document.getElementById('linesDisplay').textContent = linesCleared;
+
+  // 최고 점수를 넘으면 localStorage 에 저장해서 새로고침해도 남게 한다
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('tetrisBestScore', bestScore);
+  }
+  document.getElementById('bestDisplay').textContent = bestScore;
 }
 
 // ============================================================
@@ -480,7 +558,10 @@ function startGame() {
   requestAnimationFrame(gameLoop);
 }
 
-document.getElementById('restartBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', (e) => {
+  e.currentTarget.blur();  // 버튼에 포커스가 남아 있으면 Space(하드 드롭)가 버튼을 다시 눌러 재시작된다
+  startGame();
+});
 
 // 게임 오버 오버레이 표시 (lockPiece 에서 호출)
 function showGameOver() {
