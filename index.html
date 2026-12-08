@@ -215,118 +215,116 @@ function drawBlock(x, y, color) {
 }
 
 // ============================================================
-//  TODO 1: initBoard()
+//  ■ 1. initBoard() — 보드 초기화
 //  ─────────────────────────────────────────────────────────
-//  보드를 초기화합니다.
-//  board 변수를 ROWS × COLS 크기의 2D 배열로 만들고,
-//  모든 칸을 null 로 채워주세요.
-//
-//  힌트:
-//    board = [];
-//    for (ROWS 만큼 반복) {
-//      board에 null이 COLS개인 배열을 push
-//    }
+//  board 를 ROWS × COLS 크기의 2D 배열로 만들고
+//  모든 칸을 null(빈칸)로 채운다.
 // ============================================================
 function initBoard() {
-  // TODO: 여기에 구현하세요
-
+  board = [];
+  for (let r = 0; r < ROWS; r++) {
+    board.push(new Array(COLS).fill(null));  // null 이 COLS 개인 빈 행 추가
+  }
 }
 
 // ============================================================
-//  TODO 2: createPiece()
+//  ■ 2. createPiece() — 새 블록 생성
 //  ─────────────────────────────────────────────────────────
-//  새 블록을 생성해서 currentPiece에 할당합니다.
-//  PIECE_TYPES 중 랜덤으로 하나를 선택하고,
-//  x 는 보드 중앙, y 는 0 으로 설정하세요.
-//
-//  반환(또는 할당)할 객체 형태:
-//    { shape: SHAPES[type], color: COLORS[type], x: ..., y: 0 }
-//
-//  힌트:
-//    const type = PIECE_TYPES[ Math.floor(Math.random() * PIECE_TYPES.length) ];
-//    중앙 x = Math.floor((COLS - shape[0].length) / 2)
+//  7종류 중 하나를 랜덤으로 골라 보드 맨 위 가운데에 놓고
+//  currentPiece 에 할당한다.
 // ============================================================
 function createPiece() {
-  // TODO: 여기에 구현하세요
-
+  const type  = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+  const shape = SHAPES[type];
+  currentPiece = {
+    shape: shape,
+    color: COLORS[type],
+    x: Math.floor((COLS - shape[0].length) / 2),  // 블록 폭을 빼고 반으로 나눈 가로 중앙
+    y: 0,                                          // 보드 맨 위에서 시작
+  };
 }
 
 // ============================================================
-//  TODO 3: isCollision(piece, dx, dy)
+//  ■ 3. isCollision(piece, dx, dy) — 충돌 감지
 //  ─────────────────────────────────────────────────────────
-//  piece 를 (dx, dy) 만큼 이동했을 때 충돌이 발생하면 true,
-//  아니면 false 를 반환합니다.
-//
-//  검사해야 할 충돌 3가지:
-//    ① 왼쪽·오른쪽 벽 (x < 0 또는 x >= COLS)
-//    ② 바닥         (y >= ROWS)
-//    ③ 다른 블록    (board[y][x] !== null)
-//
-//  힌트:
-//    piece.shape 을 이중 for 로 순회하면서
-//    값이 1인 칸의 실제 보드 좌표 = (piece.x + col + dx, piece.y + row + dy)
+//  piece 를 (dx, dy) 만큼 옮겼을 때
+//  벽·바닥·이미 쌓인 블록 중 하나라도 겹치면 true 를 반환한다.
 // ============================================================
 function isCollision(piece, dx, dy) {
-  // TODO: 여기에 구현하세요
+  for (let row = 0; row < piece.shape.length; row++) {
+    for (let col = 0; col < piece.shape[row].length; col++) {
+      if (!piece.shape[row][col]) continue;  // 블록이 없는 칸(0)은 검사하지 않음
 
+      // 옮긴 뒤 이 칸이 놓일 보드 좌표
+      const x = piece.x + col + dx;
+      const y = piece.y + row + dy;
+
+      if (x < 0 || x >= COLS) return true;   // ① 왼쪽·오른쪽 벽
+      if (y >= ROWS) return true;            // ② 바닥
+      if (board[y][x] !== null) return true; // ③ 이미 쌓인 블록
+    }
+  }
+  return false;  // 어느 칸도 겹치지 않음
 }
 
 // ============================================================
-//  TODO 4: rotate(shape)
+//  ■ 4. rotate(shape) — 90도 시계 방향 회전
 //  ─────────────────────────────────────────────────────────
-//  2D 배열 shape 을 90도 시계 방향으로 회전한 새 배열을 반환합니다.
-//
-//  원리:
-//    회전 후 [row][col] = 원래 [rows-1-col][row]
-//    또는 전치(transpose) 후 각 행을 뒤집기
-//
-//  예시 (T 블록):
-//    입력:  [[0,1,0],[1,1,1]]
-//    출력:  [[1,0],[1,1],[1,0]]
-//
-//  힌트:
-//    const rows = shape.length, cols = shape[0].length;
-//    결과 배열 크기는 cols × rows (가로·세로 뒤바뀜)
+//  회전 후 [r][c] = 원래 [rows-1-c][r] 이고, 가로·세로 크기가 서로 바뀐다.
+//    예) T 블록 [[0,1,0],[1,1,1]] → [[1,0],[1,1],[1,0]]
+//  원래 배열은 SHAPES 상수와 공유되므로 고치지 않고 새 배열을 만들어 반환한다.
 // ============================================================
 function rotate(shape) {
-  // TODO: 여기에 구현하세요
-
+  const rows = shape.length, cols = shape[0].length;
+  const rotated = [];
+  for (let r = 0; r < cols; r++) {        // 회전 후 행 수 = 원래 열 수
+    const newRow = [];
+    for (let c = 0; c < rows; c++) {      // 회전 후 열 수 = 원래 행 수
+      newRow.push(shape[rows - 1 - c][r]);
+    }
+    rotated.push(newRow);
+  }
+  return rotated;
 }
 
 // ============================================================
-//  TODO 5: placePiece()
+//  ■ 5. placePiece() — 현재 블록을 보드에 고정
 //  ─────────────────────────────────────────────────────────
-//  currentPiece 를 board 에 고정시킵니다.
-//  shape 배열을 순회하며 값이 1인 칸을
-//  board[y][x] = currentPiece.color 로 설정하세요.
+//  shape 에서 값이 1인 칸마다 board 의 같은 자리에 블록 색을 기록한다.
 // ============================================================
 function placePiece() {
-  // TODO: 여기에 구현하세요
-
+  const { shape, color, x, y } = currentPiece;
+  for (let row = 0; row < shape.length; row++) {
+    for (let col = 0; col < shape[row].length; col++) {
+      if (shape[row][col]) board[y + row][x + col] = color;
+    }
+  }
 }
 
 // ============================================================
-//  TODO 6: clearLines()
+//  ■ 6. clearLines() — 가득 찬 줄 제거 & 점수 계산
 //  ─────────────────────────────────────────────────────────
-//  board 에서 모든 칸이 채워진 행(row)을 제거하고
-//  위의 행들을 아래로 내려옵니다. 점수도 계산해주세요.
-//
-//  점수 계산 예시 (1줄=100, 2줄=300, 3줄=500, 4줄=800):
-//    const points = [0, 100, 300, 500, 800];
-//    score += points[제거된 줄 수] * level;
-//
-//  힌트:
-//    가득 찬 행 = 모든 칸이 null 이 아닌 행
-//    제거 후: board.unshift(new Array(COLS).fill(null))  ← 맨 위에 빈 행 추가
-//
-//  linesCleared 와 level 도 갱신하세요.
-//    linesCleared += 제거한 줄 수;
-//    level = Math.floor(linesCleared / 10) + 1;
-//    dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+//  한 번에 지운 줄 수에 따라 100/300/500/800 × 레벨 점수를 더하고,
+//  10줄마다 레벨을 1 올려 하강 간격을 100ms씩 줄인다 (최소 100ms).
 // ============================================================
 function clearLines() {
-  // TODO: 여기에 구현하세요
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {             // 아래 줄부터 검사
+    if (board[r].every(cell => cell !== null)) {    // 모든 칸이 차 있으면
+      board.splice(r, 1);                           // 그 줄을 지우고
+      board.unshift(new Array(COLS).fill(null));    // 맨 위에 빈 줄을 넣는다
+      cleared++;
+      r++;  // 위 줄이 내려와 같은 r 자리에 왔으므로 그 자리를 다시 검사
+    }
+  }
+  if (cleared === 0) return;
 
+  const points = [0, 100, 300, 500, 800];  // 한 번에 지운 줄 수별 기본 점수
+  score += points[cleared] * level;
+  linesCleared += cleared;
+  level = Math.floor(linesCleared / 10) + 1;
+  dropInterval = Math.max(100, 1000 - (level - 1) * 100);
+  updateUI();
 }
 
 // ============================================================
